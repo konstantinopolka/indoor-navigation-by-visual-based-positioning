@@ -12,6 +12,8 @@ make detection.run MODEL=yolov11s_coco LOG_DETECTIONS=true
 make detection.stop
 make detection.run MODEL=yolo26s_coco ANNOTATE=true
 make detection.stop
+make detection.run MODEL=damoyolo_s_coco LOG_DETECTIONS=true
+make detection.stop
 make camera.stop
 ```
 
@@ -67,5 +69,11 @@ to NCHW and reads `[1,N,6]` xyxy pixel coordinates, score and class. It uses
 one ONNX intra/inter-op thread and applies no additional NMS.
 
 ```bash
-python3 -m pytest -q ws/src/hailo_object_detection/test/test_{preprocessing,postprocessing}.py
+python3 -m pytest -q ws/src/hailo_object_detection/test/test_{preprocessing,postprocessing,damoyolo}.py
 ```
+
+## References
+
+- [Seeed DAMO-YOLO demo and letterboxing helper](https://github.com/Seeed-Projects/reComputer-Hailo8-CV/tree/d218dc6dd6982d73eb4ac4b110c4beed182b3a76/src/rpi5_hailo8_damoyolo_tinynas_l25_s) — reference for centered black letterboxing.
+- Hailo Model Zoo v2.20.0: [`nanodet_split` decoder](https://github.com/hailo-ai/hailo_model_zoo/blob/v2.20.0/hailo_model_zoo/core/postprocessing/detection/nanodet.py) and [DAMO configuration](https://github.com/hailo-ai/hailo_model_zoo/blob/v2.20.0/hailo_model_zoo/cfg/base/damoyolo.yaml), which specifies `centered: false`.
+- [Hailo Apps](https://github.com/hailo-ai/hailo-apps) — reference for the YOLO26 HEF and ONNX postprocessing pipeline.
