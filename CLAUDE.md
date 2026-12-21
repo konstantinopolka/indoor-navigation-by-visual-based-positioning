@@ -120,3 +120,7 @@ rosbag2 records to timestamped directories under `bags/` (e.g., `bags/mvp_bag_20
 2. If needed, add the topic to `run_recorder.py`'s `TOPICS_TO_RECORD` list.
 3. If needed, add it to the `ExecuteProcess` cmd list in `mvp_launch.py`.
 4. If the SLAM node needs to publish it, add a remapping in `mvp_launch.py`.
+
+## PiCar-X Status Note
+
+After **every change** to this repository, update `/home/picarx/pi-status.md` with a concise PiCar-X Studienarbeit 2 status note. Include the update timestamp with timezone, what changed, what was actually tested and observed (with exact metrics when supported), what remains unverified, and one next step. Use verified evidence only; do not invent results or include raw transcripts or secrets.

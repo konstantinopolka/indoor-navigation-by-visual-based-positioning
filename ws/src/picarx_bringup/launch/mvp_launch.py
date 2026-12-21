@@ -23,7 +23,13 @@ from picarx_interfaces.topics import (
 )
 from picarx_interfaces.nodes import CAMERA_NODE, MOTOR_NODE, SLAM_NODE, DETECTION_NODE
 
-bag_output = 'bags/mvp_bag_' + datetime.now().strftime('%Y-%m-%d_%H-%M-%S')
+# Repository root: exported by the Makefile, otherwise assume launch was run from the repo root
+REPO_ROOT = os.environ.get('PICARX_ROOT', os.getcwd())
+
+BAGS_DIR = os.path.join(REPO_ROOT, 'bags')
+os.makedirs(BAGS_DIR, exist_ok=True)
+
+bag_output = os.path.join(BAGS_DIR, 'mvp_bag_' + datetime.now().strftime('%Y-%m-%d_%H-%M-%S'))
 
 # Resolve the path to the params.yaml file installed by picarx_bringup
 params_file = os.path.join(
@@ -31,9 +37,9 @@ params_file = os.path.join(
     'config', 'params.yaml'
 )
 
-# global definitions 
-VOCAB_FILE = 'ws/src/orb_slam3_ros2_mono_publisher/vocabulary/ORBvoc.txt'
-CALIB_FILE = 'ws/src/orb_slam3_ros2_mono_publisher/config/monocular/calib.yaml'
+# global definitions
+VOCAB_FILE = os.path.join(REPO_ROOT, 'ws/src/orb_slam3_ros2_mono_publisher/vocabulary/ORBvoc.txt')
+CALIB_FILE = os.path.join(REPO_ROOT, 'ws/src/orb_slam3_ros2_mono_publisher/config/monocular/calib.yaml')
 
 def generate_launch_description():
     start_recorder = LaunchConfiguration('start_recorder')

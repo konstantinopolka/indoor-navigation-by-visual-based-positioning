@@ -1,10 +1,15 @@
 # Makefile for PiCar-X ROS2 Jazzy MVP
 # Per-node sections with build / run / stop / clean targets
 
-WS_DIR  := ws
+# Anchor every path to this Makefile so targets work from any directory
+ROOT    := $(abspath $(dir $(lastword $(MAKEFILE_LIST))))
+WS_DIR  := $(ROOT)/ws
 SRC_DIR := $(WS_DIR)/src
 
 SHELL   := /bin/bash
+# Consumed by mvp_launch.py to resolve vocabulary/calibration/bag paths
+export PICARX_ROOT := $(ROOT)
+
 # Common ROS 2 environment for all run/stop commands
 SETUP   := source $(HOME)/ros2_jazzy/install/setup.bash && source $(WS_DIR)/install/setup.bash
 
@@ -13,7 +18,7 @@ VOCAB   := $(SRC_DIR)/orb_slam3_ros2_mono_publisher/vocabulary/ORBvoc.txt
 CFG     := $(SRC_DIR)/orb_slam3_ros2_mono_publisher/config/monocular/calib.yaml
 
 # PID files so we can stop nodes started via make
-PID_DIR        := .pids
+PID_DIR        := $(ROOT)/.pids
 CAMERA_PID     := $(PID_DIR)/camera.pid
 MOTOR_PID      := $(PID_DIR)/motor.pid
 TELEOP_PID     := $(PID_DIR)/teleop.pid
@@ -48,7 +53,7 @@ all.build:
 # Use the bringup launch as the "all.run"
 all.run:
 	@echo "[ALL] Launching full MVP via picarx_bringup/mvp_launch.py..."
-	$(SHELL) -c "$(SETUP) && ros2 launch picarx_bringup mvp_launch.py"
+	cd $(ROOT) && $(SHELL) -c "$(SETUP) && ros2 launch picarx_bringup mvp_launch.py"
 
 all.stop:
 	@echo "[ALL] Stopping individual nodes started via make (best effort)..."
@@ -60,7 +65,7 @@ all.stop:
 
 all.clean:
 	@echo "[ALL] Cleaning workspace build/install/log and PID files..."
-	rm -rf build install log
+	cd $(WS_DIR) && rm -rf build install log
 	@rm -rf $(PID_DIR)
 
 ###############################################################################
@@ -92,7 +97,7 @@ camera.stop:
 
 camera.clean:
 	@echo "[CAMERA] Cleaning picarx_camera from build/install..."
-	rm -rf build/picarx_camera install/picarx_camera
+	cd $(WS_DIR) && rm -rf build/picarx_camera install/picarx_camera
 
 ###############################################################################
 # MOTOR SECTION
@@ -107,15 +112,16 @@ motor.build:
 motor.run:
 	@echo "[MOTOR] Starting picarx_motor_node..."
 	@mkdir -p $(PID_DIR)
-	@$(SHELL) -c "$(SETUP) && ros2 run picarx_motor motor_controller_node & echo $$! > $(MOTOR_PID)"
+	@$(SHELL) -c '$(SETUP) && exec ros2 run picarx_motor motor_controller_node' & echo $$! > $(MOTOR_PID)
 	@echo "[MOTOR] PID stored in $(MOTOR_PID)"
 
 motor.stop:
 	@echo "[MOTOR] Stopping picarx_motor_node (if running)..."
-	@if [ -f $(MOTOR_PID) ]; then \
+	@if [ -s $(MOTOR_PID) ]; then \
 		PID=$$(cat $(MOTOR_PID)); \
-		echo "[MOTOR] Killing PID $$PID"; \
-		kill $$PID 2>/dev/null || true; \
+		echo "[MOTOR] Killing PID $$PID and its node process"; \
+		pkill -INT -P $$PID 2>/dev/null || true; \
+		kill -INT $$PID 2>/dev/null || true; \
 		rm -f $(MOTOR_PID); \
 	else \
 		echo "[MOTOR] No PID file, nothing to stop."; \
@@ -123,7 +129,7 @@ motor.stop:
 
 motor.clean:
 	@echo "[MOTOR] Cleaning picarx_motor from build/install..."
-	rm -rf build/picarx_motor install/picarx_motor
+	cd $(WS_DIR) && rm -rf build/picarx_motor install/picarx_motor
 
 ###############################################################################
 # TELEOP SECTION
@@ -138,7 +144,7 @@ teleop.build:
 teleop.run:
 	@echo "[TELEOP] Starting teleop_twist_keyboard in the current terminal..."
 	@echo "[TELEOP] Use this terminal to send key commands; CTRL-C to quit."
-	$(SHELL) -c "$(SETUP) && python3 $(SRC_DIR)/picarx_bringup/picarx_bringup/scripts/run_teleop.py"
+	cd $(ROOT) && $(SHELL) -c "$(SETUP) && python3 $(SRC_DIR)/picarx_bringup/picarx_bringup/scripts/run_teleop.py"
 
 # teleop.stop is mostly symbolic, because teleop.run blocks until CTRL-C
 teleop.stop:
@@ -146,7 +152,7 @@ teleop.stop:
 
 teleop.clean:
 	@echo "[TELEOP] Cleaning teleop_twist_keyboard from build/install..."
-	rm -rf build/teleop_twist_keyboard install/teleop_twist_keyboard
+	cd $(WS_DIR) && rm -rf build/teleop_twist_keyboard install/teleop_twist_keyboard
 
 ###############################################################################
 # SLAM SECTION (orbslam3_pose wrapper node)
@@ -161,15 +167,16 @@ slam.build:
 slam.run:
 	@echo "[SLAM] Starting ORB-SLAM3 mono node..."
 	@mkdir -p $(PID_DIR)
-	@$(SHELL) -c "$(SETUP) && ros2 run orbslam3_pose mono $(VOCAB) $(CFG) & echo $$! > $(SLAM_PID)"
+	@$(SHELL) -c 'cd $(ROOT) && $(SETUP) && exec ros2 run orbslam3_pose mono $(VOCAB) $(CFG)' & echo $$! > $(SLAM_PID)
 	@echo "[SLAM] PID stored in $(SLAM_PID)"
 
 slam.stop:
 	@echo "[SLAM] Stopping ORB-SLAM3 mono node (if running)..."
-	@if [ -f $(SLAM_PID) ]; then \
+	@if [ -s $(SLAM_PID) ]; then \
 		PID=$$(cat $(SLAM_PID)); \
-		echo "[SLAM] Killing PID $$PID"; \
-		kill $$PID 2>/dev/null || true; \
+		echo "[SLAM] Killing PID $$PID and its node process"; \
+		pkill -INT -P $$PID 2>/dev/null || true; \
+		kill -INT $$PID 2>/dev/null || true; \
 		rm -f $(SLAM_PID); \
 	else \
 		echo "[SLAM] No PID file, nothing to stop."; \
@@ -177,7 +184,7 @@ slam.stop:
 
 slam.clean:
 	@echo "[SLAM] Cleaning orbslam3_pose from build/install..."
-	rm -rf build/orbslam3_pose install/orbslam3_pose
+	cd $(WS_DIR) && rm -rf build/orbslam3_pose install/orbslam3_pose
 
 ###############################################################################
 # RECORDER (optional manual control)
@@ -185,8 +192,7 @@ slam.clean:
 
 recorder.run:
 	@echo "[RECORDER] Recording topics to rosbag2 (camera + cmd_vel)..."
-	@mkdir -p bags
-	$(SHELL) -c "$(SETUP) && python3 $(SRC_DIR)/picarx_bringup/picarx_bringup/scripts/run_recorder.py"
+	cd $(ROOT) && mkdir -p bags && $(SHELL) -c "$(SETUP) && python3 $(SRC_DIR)/picarx_bringup/picarx_bringup/scripts/run_recorder.py"
 
 recorder.stop:
 	@echo "[RECORDER] Stop the recorder with Ctrl-C in the recorder terminal."

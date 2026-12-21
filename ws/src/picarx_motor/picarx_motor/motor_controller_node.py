@@ -11,10 +11,6 @@ os.getlogin = _safe_getlogin
 
 
 
-import sys
-sys.path.insert(0, '/robot-hat')
-sys.path.insert(0, '/picar-x')
-
 # Monkey-patch gpiozero's LGPIOFactory to force gpiochip0
 # This is required on RPi5 in Docker — gpiozero hardcodes gpiochip4
 # which is only a symlink; inside Docker the symlink does not resolve.
@@ -53,8 +49,9 @@ class PiCarXMotorNode(Node):
             self.cmd_vel_callback,
             10
         )
+        self.logger = self.get_logger()
 
-        self.get_logger().info('Motor controller node started')
+        self.logger.info('Motor controller node started')
 
     def cmd_vel_callback(self, msg: Twist):
         linear = msg.linear.x    # forward/backward (-1.0 to 1.0)
@@ -74,7 +71,7 @@ class PiCarXMotorNode(Node):
         else:
             self.px.stop()
 
-        self.get_logger().debug(f'Speed: {speed}, Angle: {angle}')
+        self.logger.debug(f'Speed: {speed}, Angle: {angle}')
 
     def destroy_node(self):
         self.px.stop()
