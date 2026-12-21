@@ -1,133 +1,71 @@
-#!/usr/bin/env python3
-import sys
-# Force inject the system package path where hailo_platform lives before ROS isolates it
-sys.path.append('/usr/lib/python3/dist-packages')
-
 import rclpy
+import yaml
+from cv_bridge import CvBridge
+from rclpy.executors import ExternalShutdownException
 from rclpy.node import Node
 from sensor_msgs.msg import Image
-from vision_msgs.msg import Detection2DArray, Detection2D, ObjectHypothesisWithPose
-from cv_bridge import CvBridge
-import cv2
-import numpy as np
+from vision_msgs.msg import Detection2D, Detection2DArray, ObjectHypothesisWithPose
 
-# PyHailoRT imports
-from hailo_platform import (HEF, VDevice, HailoStreamInterface, InferVStreams, 
-                            ConfigureParams, InputVStreamParams, OutputVStreamParams, FormatType)
-
+from hailo_object_detection.hailo_inference import HailoInference
+from hailo_object_detection.model_config import CONFIG, load_profile
 from picarx_interfaces.nodes import DETECTION_NODE
-from picarx_interfaces.topics import (
-    CAMERA_IMAGE_RAW,
-    DETECTIONS,
-)
+from picarx_interfaces.topics import CAMERA_IMAGE_RAW, DETECTIONS
 
-HEF_PATH = '/usr/local/hailo/resources/models/hailo8/yolov8m.hef'  # Update this path to your HEF file
+
+def detection_message(header, detections):
+    message = Detection2DArray(header=header)
+    for item in detections:
+        x1, y1, x2, y2 = item.box
+        det = Detection2D(header=header)
+        det.bbox.center.position.x = float((x1 + x2) / 2)
+        det.bbox.center.position.y = float((y1 + y2) / 2)
+        det.bbox.size_x = float(x2 - x1)
+        det.bbox.size_y = float(y2 - y1)
+        result = ObjectHypothesisWithPose()
+        result.hypothesis.class_id = str(item.class_id)
+        result.hypothesis.score = item.confidence
+        det.results.append(result)
+        message.detections.append(det)
+    return message
+
 
 class HailoObjectDetectionNode(Node):
     def __init__(self):
         super().__init__(DETECTION_NODE)
-        
-        # ROS 2 Pub/Sub
+        defaults = yaml.safe_load((CONFIG / "detector.yaml").read_text())
+        params = defaults[DETECTION_NODE]["ros__parameters"]
+        params["registry"] = str(CONFIG / "models.yaml")
+        self.options = {k: self.declare_parameter(k, v).value for k, v in params.items()}
+        self.model = self.options["model"]
+        profile = load_profile(self.options["registry"], self.model)
         self.bridge = CvBridge()
-        self.image_sub = self.create_subscription(Image, CAMERA_IMAGE_RAW, self.image_callback, 10)
-        self.detection_pub = self.create_publisher(Detection2DArray, DETECTIONS, 10)
-        
-        # Load Hailo HEF (Ensure you have downloaded a YOLOv8 HEF with NMS included)
-        # Using yolov8s as an example (good balance of speed/accuracy for Pi 5)
-        self.hef_path = HEF_PATH
-        self.target = VDevice()
-        self.hef = HEF(self.hef_path)
-        
-        # Configure the target
-        self.configure_params = ConfigureParams.create_from_hef(self.hef, interface=HailoStreamInterface.PCIe)
-        self.network_groups = self.target.configure(self.hef, self.configure_params)
-        self.network_group = self.network_groups[0]
-        self.network_group_params = self.network_group.create_params()
-        
-        # Setup VStreams (Uint8 for images, Float32 for bounding box outputs)
-        self.input_vstreams_params = InputVStreamParams.make(self.network_group, format_type=FormatType.UINT8)
-        self.output_vstreams_params = OutputVStreamParams.make(self.network_group, format_type=FormatType.FLOAT32)
-        
-        # Get expected input shape dynamically (Usually 640x640x3 for YOLO)
-        self.input_vstream_info = self.hef.get_input_vstream_infos()[0]
-        self.input_shape = self.input_vstream_info.shape 
-        
-        # Open Infer pipeline & Activate Network
-        self.infer_pipeline = InferVStreams(self.network_group, self.input_vstreams_params, self.output_vstreams_params)
-        self.infer_pipeline.__enter__()
-        self.activated_network = self.network_group.activate(self.network_group_params)
-        self.activated_network.__enter__()
-        
-        self.get_logger().info("Hailo-8 YOLOv8 Node initialized and waiting for /camera/image_raw")
+        self.publisher = self.create_publisher(Detection2DArray, DETECTIONS, 10)
+        self.create_subscription(Image, CAMERA_IMAGE_RAW, self.image_callback, 1)
+        self.engine = HailoInference(profile, self.options["confidence_threshold"])
+        self.get_logger().info(f"Ready: {self.model}, {profile['backend']}, {self.engine.input_shape}")
 
     def image_callback(self, msg):
-        # 1. Convert ROS Image to OpenCV Format
-        cv_image = self.bridge.imgmsg_to_cv2(msg, desired_encoding='rgb8')
-        orig_h, orig_w, _ = cv_image.shape
-        
-        # 2. Preprocess (Resize to HEF input shape)
-        h, w = self.input_shape[1], self.input_shape[2]
-        resized_img = cv2.resize(cv_image, (w, h))
-        input_data = {self.input_vstream_info.name: np.expand_dims(resized_img, axis=0)}
-        
-        # 3. Run hardware inference on the Hailo NPU
-        infer_results = self.infer_pipeline.infer(input_data)
-        
-        # 4. Extract BBoxes (Hailo NMS models output a single tensor per frame)
-        # Tensor structure: [ymin, xmin, ymax, xmax, confidence_score, class_id]
-        output_name = list(infer_results.keys())[0]
-        detections = infer_results[output_name][0] 
-        
-        # 5. Build and Publish the vision_msgs payload
-        det_array = Detection2DArray()
-        det_array.header = msg.header # Preserve timestamp to sync with ORB-SLAM3 later!
-        
-        for det in detections:
-            ymin, xmin, ymax, xmax, score, class_id = det
-            
-            # Discard low-confidence garbage
-            if score < 0.5: 
-                continue
-            
-            detection = Detection2D()
-            detection.header = msg.header
-            
-            # Map normalized NMS coordinates (0.0 - 1.0) back to original camera resolution
-            box_w = (xmax - xmin) * orig_w
-            box_h = (ymax - ymin) * orig_h
-            center_x = xmin * orig_w + box_w / 2.0
-            center_y = ymin * orig_h + box_h / 2.0
-            
-            detection.bbox.center.position.x = float(center_x)
-            detection.bbox.center.position.y = float(center_y)
-            detection.bbox.size_x = float(box_w)
-            detection.bbox.size_y = float(box_h)
-            
-            hypothesis = ObjectHypothesisWithPose()
-            hypothesis.hypothesis.class_id = str(int(class_id))
-            hypothesis.hypothesis.score = float(score)
-            detection.results.append(hypothesis)
-            
-            det_array.detections.append(detection)
-            
-        self.detection_pub.publish(det_array)
+        try:
+            rgb = self.bridge.imgmsg_to_cv2(msg, desired_encoding="rgb8")
+            detections = self.engine.process(rgb)
+            self.publisher.publish(detection_message(msg.header, detections))
+        except Exception as exc:
+            self.get_logger().error(f"Frame failed: {exc}", throttle_duration_sec=2.0)
 
     def destroy_node(self):
-        # Gracefully release the NPU to prevent driver lockups
-        self.activated_network.__exit__(None, None, None)
-        self.infer_pipeline.__exit__(None, None, None)
+        self.engine.close()
         super().destroy_node()
+
 
 def main(args=None):
     rclpy.init(args=args)
-    node = HailoObjectDetectionNode()
+    node = None
     try:
+        node = HailoObjectDetectionNode()
         rclpy.spin(node)
-    except KeyboardInterrupt:
+    except (KeyboardInterrupt, ExternalShutdownException):
         pass
     finally:
-        node.destroy_node()
-        rclpy.shutdown()
-
-if __name__ == '__main__':
-    main()
+        if node is not None:
+            node.destroy_node()
+        rclpy.try_shutdown()

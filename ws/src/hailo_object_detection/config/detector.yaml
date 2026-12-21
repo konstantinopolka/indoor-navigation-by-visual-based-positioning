@@ -1,0 +1,4 @@
+hailo_detector_node:
+  ros__parameters:
+    model: yolov11s_coco
+    confidence_threshold: 0.5
