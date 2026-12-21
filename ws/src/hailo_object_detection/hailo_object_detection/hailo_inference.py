@@ -1,4 +1,5 @@
 from contextlib import ExitStack
+from time import perf_counter_ns
 
 import hailo_platform as hp
 
@@ -35,9 +36,17 @@ class HailoInference:
             self.resources = stack.pop_all()
 
     def process(self, rgb):
+        start = perf_counter_ns()
         tensor, transform = preprocess(rgb, self.input_shape)
+        ready = perf_counter_ns()
         raw = self.pipeline.infer({self.name: tensor})
-        return restore(self.decoder.decode(raw), transform, self.threshold, len(self.labels))
+        inferred = perf_counter_ns()
+        results = restore(self.decoder.decode(raw), transform, self.threshold, len(self.labels))
+        return results, {
+            "preprocess_ms": (ready - start) / 1e6,
+            "inference_ms": (inferred - ready) / 1e6,
+            "postprocess_ms": (perf_counter_ns() - inferred) / 1e6,
+        }
 
     def close(self):
         self.resources.close()

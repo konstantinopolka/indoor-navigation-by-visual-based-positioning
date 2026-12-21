@@ -22,3 +22,5 @@ EVENTS_WRITE_SPLIT = "/events/write_split"
 
 # Hailo Object Detection
 DETECTIONS        = "/hailo/detections"
+DETECTION_METRICS = "/hailo/metrics"
+ANNOTATED_IMAGE = "/hailo/annotated_image"

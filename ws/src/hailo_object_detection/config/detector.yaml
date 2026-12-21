@@ -2,3 +2,8 @@ hailo_detector_node:
   ros__parameters:
     model: yolov11s_coco
     confidence_threshold: 0.5
+    publish_annotated_image: false
+    publish_metrics: true
+    metrics_interval_sec: 1.0
+    log_detections: false
+    log_metrics: true
