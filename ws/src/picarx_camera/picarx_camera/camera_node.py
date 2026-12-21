@@ -10,9 +10,15 @@ from picarx_interfaces.topics import (
     CAMERA_IMAGE_RAW, CAMERA_INFO
 )
 
+VERTICAL_RESOLUTION = 480
+HORIZONTAL_RESOLUTION = 640
+FPS = 30
+
 class PiCarXCameraNode(Node):
     def __init__(self):
         super().__init__('picarx_camera_node')
+        self.width = self.declare_parameter('width', HORIZONTAL_RESOLUTION).value
+        self.height = self.declare_parameter('height', VERTICAL_RESOLUTION).value
 
         # Publishers
         self.image_pub = self.create_publisher(Image, CAMERA_IMAGE_RAW, 10)
@@ -25,13 +31,15 @@ class PiCarXCameraNode(Node):
         # Picamera2 Setup
         self.camera = Picamera2()
         config = self.camera.create_video_configuration(
-            main={"size": (640, 480), "format": "RGB888"}
+            # Picamera2's packed BGR888 exposes RGB bytes on little-endian Pi.
+            main={"size": (self.width, self.height), "format": "BGR888"},
+            controls={"FrameRate": float(FPS)},
         )
         self.camera.configure(config)
         self.camera.start()
 
         # Timer: ~30 FPS
-        self.timer = self.create_timer(0.033, self.publish_frame)
+        self.timer = self.create_timer(1.0 / FPS, self.publish_frame)
 
         self.get_logger().info('Camera node started')
 
@@ -50,8 +58,8 @@ class PiCarXCameraNode(Node):
         # Camera Info (simplified, add calibration later)
         info_msg = CameraInfo()
         info_msg.header = msg.header
-        info_msg.height = 480
-        info_msg.width = 640
+        info_msg.height = msg.height
+        info_msg.width = msg.width
         self.info_pub.publish(info_msg)
 
     def destroy_node(self):
@@ -68,7 +76,7 @@ def main(args=None):
         pass
     finally:
         node.destroy_node()
-        rclpy.shutdown()
+        rclpy.try_shutdown()
 
 
 if __name__ == '__main__':

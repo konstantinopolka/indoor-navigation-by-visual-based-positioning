@@ -9,6 +9,11 @@ ws/bags/
 *.mcap
 bags/*
 
+# Runtime artifacts (PID files, SLAM trajectory dumps, NPU logs)
+.pids/
+KeyFrameTrajectory.txt
+hailort.log
+
 # Python
 __pycache__/
 *.py[cod]
@@ -43,5 +48,4 @@ Thumbs.db
 *.log
 
 .github/
-
 repomix-output.xml

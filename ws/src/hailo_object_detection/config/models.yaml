@@ -1,0 +1,11 @@
+models:
+  yolov11s_coco:
+    hef: /usr/local/hailo/resources/models/hailo8/yolov11s.hef
+    backend: hailo_nms
+    labels: labels/coco.txt
+  yolo26s_coco:
+    hef: /usr/local/hailo/resources/models/hailo8/yolo26s.hef
+    backend: onnx
+    onnx_config: onnx/config_onnx_yolo26s.json
+    onnx: /usr/local/hailo/resources/models/hailo8/yolo26s_postprocessing.onnx
+    labels: labels/coco.txt

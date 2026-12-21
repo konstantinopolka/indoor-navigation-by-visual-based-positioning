@@ -12,17 +12,26 @@ from launch.events import Shutdown
 from launch.substitutions import LaunchConfiguration
 from ament_index_python.packages import get_package_share_directory
 from launch_ros.actions import Node
+from hailo_object_detection.model_config import CONFIG
+import yaml
 from datetime import datetime
 
 # first-party
 from picarx_interfaces.topics import (
     CAMERA_IMAGE_RAW, CAMERA_INFO, CMD_VEL,
     POSE_ORB1, POSE_ORB2, ODOM,
-    TRACKED_MAPPOINTS, TRACKING_IMAGE, ALL_MAPPOINTS
+    TRACKED_MAPPOINTS, TRACKING_IMAGE, ALL_MAPPOINTS,
+    DETECTIONS,
 )
-from picarx_interfaces.nodes import CAMERA_NODE, MOTOR_NODE, SLAM_NODE
+from picarx_interfaces.nodes import CAMERA_NODE, MOTOR_NODE, SLAM_NODE, DETECTION_NODE
 
-bag_output = 'bags/mvp_bag_' + datetime.now().strftime('%Y-%m-%d_%H-%M-%S')
+# Repository root: exported by the Makefile, otherwise assume launch was run from the repo root
+REPO_ROOT = os.environ.get('PICARX_ROOT', os.getcwd())
+
+BAGS_DIR = os.path.join(REPO_ROOT, 'bags')
+os.makedirs(BAGS_DIR, exist_ok=True)
+
+bag_output = os.path.join(BAGS_DIR, 'mvp_bag_' + datetime.now().strftime('%Y-%m-%d_%H-%M-%S'))
 
 # Resolve the path to the params.yaml file installed by picarx_bringup
 params_file = os.path.join(
@@ -30,9 +39,9 @@ params_file = os.path.join(
     'config', 'params.yaml'
 )
 
-# global definitions 
-VOCAB_FILE = 'ws/src/orb_slam3_ros2_mono_publisher/vocabulary/ORBvoc.txt'
-CALIB_FILE = 'ws/src/orb_slam3_ros2_mono_publisher/config/monocular/calib.yaml'
+# global definitions
+VOCAB_FILE = os.path.join(REPO_ROOT, 'ws/src/orb_slam3_ros2_mono_publisher/vocabulary/ORBvoc.txt')
+CALIB_FILE = os.path.join(REPO_ROOT, 'ws/src/orb_slam3_ros2_mono_publisher/config/monocular/calib.yaml')
 
 def generate_launch_description():
     start_recorder = LaunchConfiguration('start_recorder')
@@ -53,6 +62,14 @@ def generate_launch_description():
         # parameters=[params_file]
     )
 
+    detection_node = Node(
+        package='hailo_object_detection',
+        executable='detector_node',
+        parameters=[{'model': LaunchConfiguration('model')}],
+        name=DETECTION_NODE,
+        output='screen',
+    )
+
     # Note that it has more arguments than the command in Makefile because we want to record more topics for better debugging and analysis.
     recorder_node = ExecuteProcess(
         cmd=[
@@ -66,6 +83,7 @@ def generate_launch_description():
             ODOM,
             TRACKED_MAPPOINTS,
             TRACKING_IMAGE,
+            DETECTIONS,
         ],
         output='screen',
         condition=IfCondition(start_recorder),
@@ -131,6 +149,23 @@ def generate_launch_description():
         )
     )
 
+    shutdown_on_detection_exit = RegisterEventHandler(
+        OnProcessExit(
+            target_action=detection_node,
+            on_exit=[
+                LogInfo(msg='Hailo detection node exited. Shutting down launch.'),
+                EmitEvent(event=Shutdown(reason='detection node exited')),
+            ],
+        )
+    )
+
+    model_argument = DeclareLaunchArgument(
+        'model',
+        default_value=yaml.safe_load(
+            (CONFIG / 'detector.yaml').read_text())[DETECTION_NODE]['ros__parameters']['model'],
+        description='Model profile name for the Hailo detection node.',
+    )
+
     return LaunchDescription([
         DeclareLaunchArgument(
             'start_recorder',
@@ -139,10 +174,13 @@ def generate_launch_description():
         ),
         camera_node,
         motor_node,
+        model_argument,
+        detection_node,
         recorder_node,
         monocular_slam_node,
         shutdown_on_camera_exit,
         shutdown_on_motor_exit,
         shutdown_on_recorder_exit,
         shutdown_on_slam_exit,
+        shutdown_on_detection_exit,
     ])
