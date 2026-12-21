@@ -3,13 +3,16 @@ from dataclasses import dataclass
 import cv2
 import numpy as np
 
+DEFAULT_PADDING_COLOR = 114
+BLACK_PADDING_COLOR = 0
+
 
 @dataclass(frozen=True)
 class Transform:
     width: int
     height: int
-    left: int
-    top: int
+    left: float
+    top: float
     sx: float
     sy: float
 
@@ -24,12 +27,18 @@ class Transform:
         )
 
 
-def preprocess(rgb, shape):
-    h, w, _ = shape
+def preprocess(rgb, shape, *, padding_color=DEFAULT_PADDING_COLOR, use_nominal_geometry=False):
+    """Letterbox an RGB image and return the geometry used to restore boxes."""
+    h, w, channels = shape
     ih, iw = rgb.shape[:2]
     ratio = min(w / iw, h / ih)
     rw, rh = round(iw * ratio), round(ih * ratio)
-    left, top = (w - rw) // 2, (h - rh) // 2
-    tensor = np.full((1, h, w, 3), 114, dtype=np.uint8)
-    tensor[0, top:top + rh, left:left + rw] = cv2.resize(rgb, (rw, rh))
-    return tensor, Transform(iw, ih, left, top, rw / iw, rh / ih)
+    pad_width, pad_height = w - rw, h - rh
+    left, top = pad_width // 2, pad_height // 2
+    image = np.full((h, w, channels), padding_color, dtype=np.uint8)
+    image[top:top + rh, left:left + rw] = cv2.resize(rgb, (rw, rh))
+    if use_nominal_geometry:
+        transform = Transform(iw, ih, pad_width / 2, pad_height / 2, ratio, ratio)
+    else:
+        transform = Transform(iw, ih, left, top, rw / iw, rh / ih)
+    return image[None], transform

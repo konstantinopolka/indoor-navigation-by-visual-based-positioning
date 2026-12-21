@@ -3,6 +3,7 @@ from pathlib import Path
 import yaml
 from ament_index_python.packages import get_package_share_directory
 
+from hailo_object_detection.postprocessing import ONNX_BACKEND, SUPPORTED_BACKENDS
 
 CONFIG = Path(get_package_share_directory("hailo_object_detection")) / "config"
 
@@ -14,10 +15,10 @@ def load_profile(registry, name):
         raise ValueError(f"Unknown profile {name}; choose from {list(models)}")
     profile = models[name].copy()
     backend = profile["backend"]
-    if backend not in ("hailo_nms", "onnx"):
+    if backend not in SUPPORTED_BACKENDS:
         raise ValueError(f"Unsupported backend: {backend}")
     files = ["hef", "labels"]
-    if backend == "onnx":
+    if backend == ONNX_BACKEND:
         files.extend(["onnx", "onnx_config"])
     for key in files:
         file = path.parent / Path(profile[key]).expanduser()
