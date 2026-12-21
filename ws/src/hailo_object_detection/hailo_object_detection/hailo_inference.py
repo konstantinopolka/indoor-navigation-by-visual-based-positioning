@@ -4,6 +4,7 @@ import hailo_platform as hp
 
 from hailo_object_detection.postprocessing.base import restore
 from hailo_object_detection.postprocessing.hailo_nms import HailoNms
+from hailo_object_detection.postprocessing.onnx_postprocessing import OnnxPostprocessor
 from hailo_object_detection.preprocessing import preprocess
 
 
@@ -19,7 +20,8 @@ class HailoInference:
         stream, = self.hef.get_input_vstream_infos()
         self.input_shape = stream.shape
         self.name = stream.name
-        self.decoder = HailoNms(profile, stream.shape, self.hef.get_output_vstream_infos())
+        backend = {"hailo_nms": HailoNms, "onnx": OnnxPostprocessor}[profile["backend"]]
+        self.decoder = backend(profile, stream.shape, self.hef.get_output_vstream_infos())
         with ExitStack() as stack:
             device = stack.enter_context(hp.VDevice())
             params = hp.ConfigureParams.create_from_hef(

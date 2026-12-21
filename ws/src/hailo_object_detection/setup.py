@@ -12,7 +12,8 @@ setup(
             ['resource/' + package_name]),
         ('share/' + package_name, ['package.xml']),
         *[('share/' + package_name + '/' + directory, glob(directory + '/*.' + ext))
-          for directory, ext in [('config', 'yaml'), ('config/labels', 'txt')]],
+          for directory, ext in [('config', 'yaml'), ('config/labels', 'txt'),
+                                 ('config/onnx', 'json')]],
     ],
     install_requires=['setuptools'],
     zip_safe=True,
