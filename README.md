@@ -142,6 +142,9 @@ ros2 launch picarx_bringup mvp_launch.py start_recorder:=false
 The camera defaults to 640×480. To run it at 800×600, use
 `make camera.run WIDTH=800 HEIGHT=600`.
 
+For YOLO11s and YOLO26s profile selection, HailoRT requirements, and detector
+topics, see the [detector README](ws/src/hailo_object_detection/README.md).
+
 ### 4.3. Stop and clean
 
 ```bash

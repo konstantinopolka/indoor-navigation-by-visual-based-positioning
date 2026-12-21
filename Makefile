@@ -53,7 +53,7 @@ all.build:
 # Use the bringup launch as the "all.run"
 all.run:
 	@echo "[ALL] Launching full MVP via picarx_bringup/mvp_launch.py..."
-	cd $(ROOT) && $(SHELL) -c "$(SETUP) && ros2 launch picarx_bringup mvp_launch.py"
+	cd $(ROOT) && $(SHELL) -c "$(SETUP) && ros2 launch picarx_bringup mvp_launch.py $(if $(MODEL),model:=$(MODEL))"
 
 all.stop:
 	@echo "[ALL] Stopping individual nodes started via make (best effort)..."
@@ -206,20 +206,25 @@ detection.build:
 	@echo "[HAILO] Building hailo_object_detection..."
 	cd $(WS_DIR) && \
 		source $(HOME)/ros2_jazzy/install/setup.bash && \
-		colcon build --symlink-install --packages-select hailo_object_detection
+		colcon build --symlink-install --packages-up-to hailo_object_detection
+
+DETECTION_ARGS = $(if $(MODEL),model:=$(MODEL)) $(if $(ANNOTATE),publish_annotated_image:=$(ANNOTATE)) $(if $(LOG_DETECTIONS),log_detections:=$(LOG_DETECTIONS))
 
 detection.run:
 	@echo "[HAILO] Starting Hailo object detection node..."
 	@mkdir -p $(PID_DIR)
-	@$(SHELL) -c "$(SETUP) && ros2 run hailo_object_detection detector_node & echo $$! > $(DETECTION_PID)"
+	@if [ -s $(DETECTION_PID) ] && kill -0 "$$(cat $(DETECTION_PID))" 2>/dev/null; then echo "Detector already running"; exit 1; fi
+	@$(SHELL) -c '$(SETUP) && exec env --default-signal=INT ros2 launch hailo_object_detection detection.launch.py $(DETECTION_ARGS)' & echo $$! > $(DETECTION_PID)
 	@echo "[HAILO] PID stored in $(DETECTION_PID)"
 
 detection.stop:
 	@echo "[HAILO] Stopping Hailo object detection node (if running)..."
-	@if [ -f $(DETECTION_PID) ]; then \
+	@if [ -s $(DETECTION_PID) ]; then \
 		PID=$$(cat $(DETECTION_PID)); \
-		echo "[HAILO] Killing PID $$PID"; \
-		kill $$PID 2>/dev/null || true; \
+		echo "[HAILO] Killing PID $$PID and its node process"; \
+		kill -INT $$PID 2>/dev/null || true; \
+		for i in {1..60}; do ps -p $$PID -o stat= | grep -q '^[^Z]' || break; sleep 0.1; done; \
+		if ps -p $$PID -o stat= | grep -q '^[^Z]'; then echo "Detector still running"; exit 1; fi; \
 		rm -f $(DETECTION_PID); \
 	else \
 		echo "[HAILO] No PID file, nothing to stop."; \
@@ -227,4 +232,4 @@ detection.stop:
 
 detection.clean:
 	@echo "[HAILO] Cleaning hailo_object_detection from build/install..."
-	rm -rf build/hailo_object_detection install/hailo_object_detection
+	cd $(WS_DIR) && rm -rf build/hailo_object_detection install/hailo_object_detection

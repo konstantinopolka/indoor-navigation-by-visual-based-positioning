@@ -10,7 +10,7 @@ ROS 2 Jazzy monocular visual SLAM pipeline for the PiCar-X robot (Raspberry Pi 5
 
 - **ROS 2 Jazzy** built from source under `~/ros2_jazzy` (not a system package — all `source` paths point to `~/ros2_jazzy/install/setup.bash`).
 - **Python dependencies**: `picamera2`, `cv_bridge`, `lgpio`, `gpiozero` (PiCar-X libraries at `/robot-hat` and `/picar-x`).
-- **Hailo-8 NPU**: `hailo_platform` Python library (system package under `/usr/lib/python3/dist-packages`). Requires HailoRT PCIe driver and a HEF model file. The detection node works around ROS's isolated Python path by injecting `/usr/lib/python3/dist-packages` into `sys.path`.
+- **Hailo-8 NPU**: Requires the HailoRT PCIe driver, a matching `hailo_platform` Python binding, and the selected profile's model files. See the [detector README](ws/src/hailo_object_detection/README.md).
 - **ORB-SLAM3**: external submodule at `ws/src/orb_slam3_ros2_mono_publisher` (C++ package `orbslam3_pose`). Needs vocabulary file at `vocabulary/ORBvoc.txt` and calibration at `config/monocular/calib.yaml`.
 - **teleop_twist_keyboard**: external ROS 2 package under `ws/src/`.
 - **Hardware**: PiCar-X robot hat with I2C motor control, Picamera2 camera, Raspberry Pi 5 GPIO (must use `gpiochip0`, not the default `gpiochip4` — the motor node monkey-patches `gpiozero` for this).
@@ -66,7 +66,7 @@ picarx_interfaces  (shared topic/node name constants — no runtime dependencies
      ↑
      ├── picarx_camera              (publishes /camera/image_raw, /camera/camera_info)
      ├── picarx_motor               (subscribes /cmd_vel → drives PiCar-X motors)
-     ├── hailo_object_detection     (subscribes /camera/image_raw → Hailo-8 YOLOv8 → publishes /hailo/detections)
+     ├── hailo_object_detection     (subscribes /camera/image_raw → Hailo-8 YOLO11s or YOLO26s → publishes /hailo/detections)
      ├── picarx_bringup             (launch file + teleop/recorder launcher scripts)
      └── orbslam3_pose              (C++; subscribes /camera/image_raw, publishes pose/map topics)
 ```
@@ -89,7 +89,7 @@ All topic names are centralized in `picarx_interfaces/topics.py`. Node names are
 | `ws/src/picarx_bringup/launch/mvp_launch.py` | Master launch: starts camera, motor, detection, SLAM, recorder; shuts down if any node exits |
 | `ws/src/picarx_camera/picarx_camera/camera_node.py` | Picamera2 → ROS Image publisher (~30 FPS, 640×480 RGB) |
 | `ws/src/picarx_motor/picarx_motor/motor_controller_node.py` | Twist subscriber → `Picarx()` motor commands |
-| `ws/src/hailo_object_detection/hailo_object_detection/detector_node.py` | Subscribes `/camera/image_raw` → Hailo-8 NPU YOLOv8 inference → publishes `/hailo/detections` (`vision_msgs/Detection2DArray`) |
+| `ws/src/hailo_object_detection/hailo_object_detection/detector_node.py` | Subscribes to `/camera/image_raw`, runs the configured Hailo-8 detector profile, and publishes `/hailo/detections` (`vision_msgs/Detection2DArray`) |
 | `ws/src/picarx_interfaces/picarx_interfaces/topics.py` | Single source of truth for all ROS topic names |
 | `ws/src/picarx_interfaces/picarx_interfaces/nodes.py` | Single source of truth for all ROS node names |
 | `ws/src/picarx_bringup/picarx_bringup/scripts/run_teleop.py` | Wraps `teleop_twist_keyboard` with dynamic `--ros-args` remapping from topic constants |

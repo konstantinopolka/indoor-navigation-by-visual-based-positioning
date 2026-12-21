@@ -13,7 +13,7 @@ setup(
         ('share/' + package_name, ['package.xml']),
         *[('share/' + package_name + '/' + directory, glob(directory + '/*.' + ext))
           for directory, ext in [('config', 'yaml'), ('config/labels', 'txt'),
-                                 ('config/onnx', 'json')]],
+                                 ('config/onnx', 'json'), ('launch', 'py')]],
     ],
     install_requires=['setuptools'],
     zip_safe=True,

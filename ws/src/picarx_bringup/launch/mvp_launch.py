@@ -12,6 +12,8 @@ from launch.events import Shutdown
 from launch.substitutions import LaunchConfiguration
 from ament_index_python.packages import get_package_share_directory
 from launch_ros.actions import Node
+from hailo_object_detection.model_config import CONFIG
+import yaml
 from datetime import datetime
 
 # first-party
@@ -63,6 +65,7 @@ def generate_launch_description():
     detection_node = Node(
         package='hailo_object_detection',
         executable='detector_node',
+        parameters=[{'model': LaunchConfiguration('model')}],
         name=DETECTION_NODE,
         output='screen',
     )
@@ -156,6 +159,13 @@ def generate_launch_description():
         )
     )
 
+    model_argument = DeclareLaunchArgument(
+        'model',
+        default_value=yaml.safe_load(
+            (CONFIG / 'detector.yaml').read_text())[DETECTION_NODE]['ros__parameters']['model'],
+        description='Model profile name for the Hailo detection node.',
+    )
+
     return LaunchDescription([
         DeclareLaunchArgument(
             'start_recorder',
@@ -164,6 +174,7 @@ def generate_launch_description():
         ),
         camera_node,
         motor_node,
+        model_argument,
         detection_node,
         recorder_node,
         monocular_slam_node,
