@@ -81,15 +81,16 @@ camera.build:
 camera.run:
 	@echo "[CAMERA] Starting picarx_camera_node..."
 	@mkdir -p $(PID_DIR)
-	@$(SHELL) -c "$(SETUP) && ros2 run picarx_camera camera_node & echo $$! > $(CAMERA_PID)"
+	@$(SHELL) -c '$(SETUP) && exec env --default-signal=INT ros2 run picarx_camera camera_node --ros-args $(if $(WIDTH),-p width:=$(WIDTH)) $(if $(HEIGHT),-p height:=$(HEIGHT))' & echo $$! > $(CAMERA_PID)
 	@echo "[CAMERA] PID stored in $(CAMERA_PID)"
 
 camera.stop:
 	@echo "[CAMERA] Stopping picarx_camera_node (if running)..."
-	@if [ -f $(CAMERA_PID) ]; then \
+	@if [ -s $(CAMERA_PID) ]; then \
 		PID=$$(cat $(CAMERA_PID)); \
-		echo "[CAMERA] Killing PID $$PID"; \
-		kill $$PID 2>/dev/null || true; \
+		echo "[CAMERA] Killing PID $$PID and its node process"; \
+		pkill -INT -P $$PID 2>/dev/null || true; \
+		kill -INT $$PID 2>/dev/null || true; \
 		rm -f $(CAMERA_PID); \
 	else \
 		echo "[CAMERA] No PID file, nothing to stop."; \

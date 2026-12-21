@@ -139,6 +139,9 @@ make recorder.run     # foreground rosbag2 recorder
 ros2 launch picarx_bringup mvp_launch.py start_recorder:=false
 ```
 
+The camera defaults to 640×480. To run it at 800×600, use
+`make camera.run WIDTH=800 HEIGHT=600`.
+
 ### 4.3. Stop and clean
 
 ```bash
