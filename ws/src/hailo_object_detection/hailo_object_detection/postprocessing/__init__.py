@@ -1,1 +1,6 @@
 """Model output adapters."""
+
+HAILO_NMS_BACKEND = "hailo_nms"
+ONNX_BACKEND = "onnx"
+DAMOYOLO_BACKEND = "damoyolo"
+SUPPORTED_BACKENDS = (HAILO_NMS_BACKEND, ONNX_BACKEND, DAMOYOLO_BACKEND)

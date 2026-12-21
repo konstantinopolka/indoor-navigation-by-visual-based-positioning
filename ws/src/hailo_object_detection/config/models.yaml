@@ -1,4 +1,9 @@
 models:
+  damoyolo_s_coco:
+    hef: /usr/local/hailo/resources/models/hailo8/damoyolo_s.hef
+    backend: damoyolo
+    labels: labels/coco.txt
+    nms_iou_threshold: 0.45
   yolov11s_coco:
     hef: /usr/local/hailo/resources/models/hailo8/yolov11s.hef
     backend: hailo_nms

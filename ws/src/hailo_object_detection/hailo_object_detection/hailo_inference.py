@@ -3,10 +3,12 @@ from time import perf_counter_ns
 
 import hailo_platform as hp
 
+from hailo_object_detection.postprocessing import DAMOYOLO_BACKEND, HAILO_NMS_BACKEND, ONNX_BACKEND
 from hailo_object_detection.postprocessing.base import restore
+from hailo_object_detection.postprocessing.damoyolo import DamoYoloPostprocessor
 from hailo_object_detection.postprocessing.hailo_nms import HailoNms
 from hailo_object_detection.postprocessing.onnx_postprocessing import OnnxPostprocessor
-from hailo_object_detection.preprocessing import preprocess
+from hailo_object_detection.preprocessing import BLACK_PADDING_COLOR, preprocess
 
 
 class HailoInference:
@@ -21,8 +23,22 @@ class HailoInference:
         stream, = self.hef.get_input_vstream_infos()
         self.input_shape = stream.shape
         self.name = stream.name
-        backend = {"hailo_nms": HailoNms, "onnx": OnnxPostprocessor}[profile["backend"]]
-        self.decoder = backend(profile, stream.shape, self.hef.get_output_vstream_infos())
+        backend = {
+            HAILO_NMS_BACKEND: HailoNms,
+            ONNX_BACKEND: OnnxPostprocessor,
+            DAMOYOLO_BACKEND: DamoYoloPostprocessor,
+        }[profile["backend"]]
+        self.preprocessing_options = {}
+        decoder_options = {}
+        # DAMO performs candidate filtering before class-aware host NMS.
+        if backend is DamoYoloPostprocessor:
+            self.preprocessing_options.update(
+                padding_color=BLACK_PADDING_COLOR, use_nominal_geometry=True
+            )
+            decoder_options["threshold"] = threshold
+        self.decoder = backend(
+            profile, stream.shape, self.hef.get_output_vstream_infos(), **decoder_options
+        )
         with ExitStack() as stack:
             device = stack.enter_context(hp.VDevice())
             params = hp.ConfigureParams.create_from_hef(
@@ -37,7 +53,7 @@ class HailoInference:
 
     def process(self, rgb):
         start = perf_counter_ns()
-        tensor, transform = preprocess(rgb, self.input_shape)
+        tensor, transform = preprocess(rgb, self.input_shape, **self.preprocessing_options)
         ready = perf_counter_ns()
         raw = self.pipeline.infer({self.name: tensor})
         inferred = perf_counter_ns()
