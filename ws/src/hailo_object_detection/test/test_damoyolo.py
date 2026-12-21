@@ -56,3 +56,17 @@ def test_invalid_heads_and_iou(heads):
     del heads["20_81"]
     with pytest.raises(ValueError, match="missing"):
         decoder(heads)
+
+
+def test_global_limit_and_dequantization(heads):
+    model = decoder(heads)
+    heads["20_81"][0, 0, 0, :80] = .6
+    heads["20_81"][0, 19, 19, :80] = .9
+    rows = model.decode(heads)
+    assert len(rows) == 100
+    assert (rows[:, 4] > .8).sum() == 80
+    with pytest.raises(ValueError, match="FLOAT32"):
+        model.decode({**heads, "20_81": heads["20_81"].astype(np.uint8)})
+    heads["20_81"][0, 0, 0, 0] = 2
+    with pytest.raises(ValueError, match="probabilities"):
+        model.decode(heads)
