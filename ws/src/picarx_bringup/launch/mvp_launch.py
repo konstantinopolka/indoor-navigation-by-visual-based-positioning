@@ -62,10 +62,17 @@ def generate_launch_description():
         # parameters=[params_file]
     )
 
+    detector_defaults = yaml.safe_load(
+        (CONFIG / 'detector.yaml').read_text())[DETECTION_NODE]['ros__parameters']
+    detector_options = ('model', 'inference_device', 'cpu_intra_op_threads', 'cpu_inter_op_threads')
+    detector_arguments = [
+        DeclareLaunchArgument(key, default_value=str(detector_defaults[key]))
+        for key in detector_options
+    ]
     detection_node = Node(
         package='hailo_object_detection',
         executable='detector_node',
-        parameters=[{'model': LaunchConfiguration('model')}],
+        parameters=[{key: LaunchConfiguration(key) for key in detector_options}],
         name=DETECTION_NODE,
         output='screen',
     )
@@ -153,17 +160,10 @@ def generate_launch_description():
         OnProcessExit(
             target_action=detection_node,
             on_exit=[
-                LogInfo(msg='Hailo detection node exited. Shutting down launch.'),
+                LogInfo(msg='Detection node exited. Shutting down launch.'),
                 EmitEvent(event=Shutdown(reason='detection node exited')),
             ],
         )
-    )
-
-    model_argument = DeclareLaunchArgument(
-        'model',
-        default_value=yaml.safe_load(
-            (CONFIG / 'detector.yaml').read_text())[DETECTION_NODE]['ros__parameters']['model'],
-        description='Model profile name for the Hailo detection node.',
     )
 
     return LaunchDescription([
@@ -174,7 +174,7 @@ def generate_launch_description():
         ),
         camera_node,
         motor_node,
-        model_argument,
+        *detector_arguments,
         detection_node,
         recorder_node,
         monocular_slam_node,
