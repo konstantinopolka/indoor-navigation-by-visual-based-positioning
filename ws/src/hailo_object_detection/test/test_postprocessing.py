@@ -21,6 +21,7 @@ def test_backends_agree():
         return [np.array([[[80, 160, 320, 480, .8, 1], [1, 90, 2, 99, .1, 0]]])]
 
     decoder = OnnxPostprocessor.__new__(OnnxPostprocessor)
+    decoder.inference_device = "hailo"
     decoder.mapping = {"raw": ("head", [4, 10, 10])}
     decoder.session = SimpleNamespace(run=run)
     rows = decoder.decode({"raw": np.zeros((1, 10, 10, 4))})

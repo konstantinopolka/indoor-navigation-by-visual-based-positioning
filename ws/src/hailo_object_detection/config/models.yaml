@@ -13,4 +13,5 @@ models:
     backend: onnx
     onnx_config: onnx/config_onnx_yolo26s.json
     onnx: /usr/local/hailo/resources/models/hailo8/yolo26s_postprocessing.onnx
+    neural_onnx: /usr/local/hailo/resources/models/hailo8/yolo26s_neural.onnx
     labels: labels/coco.txt

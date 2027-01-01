@@ -53,7 +53,7 @@ all.build:
 # Use the bringup launch as the "all.run"
 all.run:
 	@echo "[ALL] Launching full MVP via picarx_bringup/mvp_launch.py..."
-	cd $(ROOT) && $(SHELL) -c "$(SETUP) && ros2 launch picarx_bringup mvp_launch.py $(if $(MODEL),model:=$(MODEL))"
+	cd $(ROOT) && $(SHELL) -c "$(SETUP) && ros2 launch picarx_bringup mvp_launch.py $(DETECTOR_INFERENCE_ARGS)"
 
 all.stop:
 	@echo "[ALL] Stopping individual nodes started via make (best effort)..."
@@ -208,20 +208,24 @@ detection.build:
 		source $(HOME)/ros2_jazzy/install/setup.bash && \
 		colcon build --symlink-install --packages-up-to hailo_object_detection
 
-DETECTION_ARGS = $(if $(MODEL),model:=$(MODEL)) $(if $(ANNOTATE),publish_annotated_image:=$(ANNOTATE)) $(if $(LOG_DETECTIONS),log_detections:=$(LOG_DETECTIONS))
+DETECTOR_INFERENCE_ARGS = $(if $(MODEL),model:=$(MODEL)) \
+	$(if $(INFERENCE_DEVICE),inference_device:=$(INFERENCE_DEVICE)) \
+	$(if $(CPU_INTRA_OP_THREADS),cpu_intra_op_threads:=$(CPU_INTRA_OP_THREADS)) \
+	$(if $(CPU_INTER_OP_THREADS),cpu_inter_op_threads:=$(CPU_INTER_OP_THREADS))
+DETECTION_ARGS = $(DETECTOR_INFERENCE_ARGS) $(if $(ANNOTATE),publish_annotated_image:=$(ANNOTATE)) $(if $(LOG_DETECTIONS),log_detections:=$(LOG_DETECTIONS))
 
 detection.run:
-	@echo "[HAILO] Starting Hailo object detection node..."
+	@echo "[DETECTION] Starting object detection node..."
 	@mkdir -p $(PID_DIR)
 	@if [ -s $(DETECTION_PID) ] && kill -0 "$$(cat $(DETECTION_PID))" 2>/dev/null; then echo "Detector already running"; exit 1; fi
 	@$(SHELL) -c '$(SETUP) && exec env --default-signal=INT ros2 launch hailo_object_detection detection.launch.py $(DETECTION_ARGS)' & echo $$! > $(DETECTION_PID)
-	@echo "[HAILO] PID stored in $(DETECTION_PID)"
+	@echo "[DETECTION] PID stored in $(DETECTION_PID)"
 
 detection.stop:
-	@echo "[HAILO] Stopping Hailo object detection node (if running)..."
+	@echo "[DETECTION] Stopping object detection node (if running)..."
 	@if [ -s $(DETECTION_PID) ]; then \
 		PID=$$(cat $(DETECTION_PID)); \
-		echo "[HAILO] Killing PID $$PID and its node process"; \
+		echo "[DETECTION] Killing PID $$PID and its node process"; \
 		kill -INT $$PID 2>/dev/null || true; \
 		for i in {1..60}; do ps -p $$PID -o stat= | grep -q '^[^Z]' || break; sleep 0.1; done; \
 		if ps -p $$PID -o stat= | grep -q '^[^Z]'; then echo "Detector still running"; exit 1; fi; \

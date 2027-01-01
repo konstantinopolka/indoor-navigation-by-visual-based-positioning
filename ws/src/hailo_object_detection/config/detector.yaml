@@ -1,6 +1,9 @@
 hailo_detector_node:
   ros__parameters:
     model: yolov11s_coco
+    inference_device: hailo
+    cpu_intra_op_threads: 1
+    cpu_inter_op_threads: 1
     confidence_threshold: 0.5
     publish_annotated_image: false
     publish_metrics: true
